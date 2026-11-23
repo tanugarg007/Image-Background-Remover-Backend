@@ -150,6 +150,20 @@ const safeGoogleReturnTo = (value: unknown): string => {
   }
 };
 
+const applyFrontendReturnTo = (frontendUrl: URL, returnTo: string): void => {
+  if (!returnTo) {
+    frontendUrl.pathname = "/login";
+    frontendUrl.search = "";
+    frontendUrl.hash = "";
+    return;
+  }
+
+  const target = new URL(returnTo, frontendUrl.origin);
+  frontendUrl.pathname = target.pathname;
+  frontendUrl.search = target.search;
+  frontendUrl.hash = target.hash;
+};
+
 export const startGoogleLogin = (req: Request, res: Response): void => {
   try {
     const { client } = getGoogleLoginClient();
@@ -569,21 +583,11 @@ export const appleLoginCallback = async (
 
     res.append("Set-Cookie", clearStateCookie);
 
-    frontendUrl.pathname = context.returnTo || "/login";
+    applyFrontendReturnTo(frontendUrl, context.returnTo);
 
-    const params = new URLSearchParams({
-      apple: "success",
-    });
-
-    if (context.returnTo) {
-      params.set("returnTo", context.returnTo);
-    }
-
-    if (context.popup) {
-      params.set("popup", "1");
-    }
-
-    frontendUrl.search = params.toString();
+    frontendUrl.searchParams.set("apple", "success");
+    if (context.returnTo) frontendUrl.searchParams.set("returnTo", context.returnTo);
+    if (context.popup) frontendUrl.searchParams.set("popup", "1");
 
     res.redirect(frontendUrl.toString());
   } catch (error) {
@@ -849,14 +853,14 @@ export const facebookLoginCallback = async (
     console.log("[FACEBOOK CALLBACK] Session created successfully");
 
     // 8. Redirect back to frontend
-    frontendUrl.pathname = context.returnTo || "/login";
+    applyFrontendReturnTo(frontendUrl, context.returnTo);
 
     const params = new URLSearchParams({
       facebook: "success",
     });
 
     if (context.returnTo) {
-      frontendUrl.search = params.toString();
+      frontendUrl.searchParams.set("facebook", "success");
       frontendUrl.searchParams.set("returnTo", context.returnTo);
     } else {
       frontendUrl.search = params.toString();
