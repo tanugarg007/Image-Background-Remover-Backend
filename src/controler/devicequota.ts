@@ -95,6 +95,20 @@ async function getOrCreateQuota(deviceId: string) {
 async function getGuestQuota(req: Request, res: Response) {
   const deviceId = getOrSetDeviceId(req, res);
   let quota = await getOrCreateQuota(deviceId);
+
+  // A guest can never complete more than FREE_LIMIT downloads, so a higher
+  // counter can only be legacy usage recorded by the old rule that also
+  // charged signed-in downloads. Repair it instead of leaving this browser
+  // permanently stuck at zero free downloads. The balance below is recomputed
+  // from downloadsUsed, so only the counter is reset here.
+  if (quota.downloadsUsed > FREE_LIMIT) {
+    await DeviceQuota.updateOne(
+      { _id: quota._id, downloadsUsed: { $gt: FREE_LIMIT } },
+      { $set: { downloadsUsed: 0 } }
+    );
+    quota = (await DeviceQuota.findById(quota._id)) || quota;
+  }
+
   if (typeof quota.remainingDownloads !== "number") {
     const reserved = (quota.pendingReservations || [])
       .reduce((total, reservation) => total + (Number(reservation.count) || 0), 0);
@@ -177,21 +191,15 @@ export async function consumeDeviceQuota(req: Request, res: Response): Promise<v
     const quota = await getGuestQuota(req, res);
     const now = new Date();
     if (authenticated) {
-      const reservationId = randomUUID();
-      const reservation = { reservationId, count, expiresAt: new Date(now.getTime() + RESERVATION_TTL_MS) };
-      const updated = await DeviceQuota.findOneAndUpdate(
-        { _id: quota._id },
-        { $push: { pendingReservations: reservation } },
-        { new: true }
-      );
-      if (!updated) throw new Error("Could not reserve the signed-in download.");
+      // Signed-in members have unlimited downloads. Their downloads are never
+      // charged to the guest counter and need no reservation, so signing out
+      // later still leaves the three guest downloads untouched.
       res.status(200).json({
         success: true,
         allowed: true,
         authenticated: true,
-        reservationId,
-        used: updated.downloadsUsed,
-        remaining: updated.remainingDownloads ?? 0,
+        used: quota.downloadsUsed,
+        remaining: quota.remainingDownloads ?? 0,
       });
       return;
     }
