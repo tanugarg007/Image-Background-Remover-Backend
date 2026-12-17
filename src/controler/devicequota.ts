@@ -5,7 +5,7 @@ import DeviceQuota from "../models/devicequota";
 import { getSessionUser } from "../midleware/sessionuser";
 
 const FREE_LIMIT = 3;
-const DEVICE_COOKIE = "citc_guest_device_v2";
+const DEVICE_COOKIE = "citc_guest_device_v3";
 const DEVICE_ID_PATTERN = /^[0-9a-f-]{36}$/i;
 const RESERVATION_TTL_MS = 15 * 60 * 1000;
 
